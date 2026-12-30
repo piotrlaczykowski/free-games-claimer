@@ -1,8 +1,9 @@
-// import { firefox } from 'playwright-firefox';
-import { chromium } from 'patchright';
 import chalk from 'chalk';
 import { resolve, jsonDb, datetime, filenamify, prompt, confirm, notify, html_game_list, handleSIGINT } from './src/util.js';
 import { cfg } from './src/config.js';
+
+// Chromium may be rejected by the Turnstile captcha on login -> GOG_FIREFOX=1 to use Firefox with its own profile
+const browserType = cfg.gog_firefox ? (await import('playwright-firefox')).firefox : (await import('patchright')).chromium;
 
 const screenshot = (...a) => resolve(cfg.dir.screenshots, 'gog', ...a);
 
@@ -18,7 +19,7 @@ if (cfg.width < 1280) { // otherwise 'Sign in' and the account button are hidden
 }
 
 // https://playwright.dev/docs/auth#multi-factor-authentication
-const context = await chromium.launchPersistentContext(cfg.dir.browser, {
+const context = await browserType.launchPersistentContext(cfg.gog_firefox ? cfg.dir.browser_firefox : cfg.dir.browser, {
   headless: cfg.headless,
   viewport: { width: cfg.width, height: cfg.height },
   locale: 'en-US', // ignore OS locale to be sure to have english text for locators -> done via /en in URL
@@ -26,7 +27,7 @@ const context = await chromium.launchPersistentContext(cfg.dir.browser, {
   recordHar: cfg.record ? { path: `data/record/gog-${filenamify(datetime())}.har` } : undefined, // will record a HAR file with network requests and responses; can be imported in Chrome devtools
   handleSIGINT: false, // have to handle ourselves and call context.close(), otherwise recordings from above won't be saved
   // https://peter.sh/experiments/chromium-command-line-switches/
-  args: [
+  args: cfg.gog_firefox ? [] : [
     '--hide-crash-restore-bubble',
   ],
 });

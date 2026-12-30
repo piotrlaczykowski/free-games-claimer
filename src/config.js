@@ -26,6 +26,7 @@ export const cfg = {
   get dir() { // avoids ReferenceError: Cannot access 'dataDir' before initialization
     return {
       browser: process.env.BROWSER_DIR || dataDir('browser'), // for multiple accounts or testing
+      browser_firefox: process.env.BROWSER_FIREFOX_DIR || dataDir('browser-firefox'), // profiles can't be shared between Chromium and Firefox
       screenshots: process.env.SCREENSHOTS_DIR || dataDir('screenshots'), // set to 0 to disable screenshots
     };
   },
@@ -42,6 +43,7 @@ export const cfg = {
   // auth gog
   gog_email: process.env.GOG_EMAIL || process.env.EMAIL,
   gog_password: process.env.GOG_PASSWORD || process.env.PASSWORD,
+  gog_firefox: process.env.GOG_FIREFOX == '1', // use Firefox instead of Chromium for gog
   gog_newsletter: process.env.GOG_NEWSLETTER == '1', // do not unsubscribe from newsletter after claiming a game
   // auth AliExpress
   ae_email: process.env.AE_EMAIL || process.env.EMAIL,
