@@ -181,7 +181,7 @@ try {
 
   console.log('Free games:', urls);
 
-  for (const url of urls) {
+  const claimGame = async url => {
     if (cfg.time) console.time('claim game');
     const game_id = url.split('/').pop();
     let game = db.data[user][game_id]; // undefined for new game, updated below
@@ -200,7 +200,7 @@ try {
     if (['claimed', 'existed', 'manual'].includes(game?.status)) {
       console.log('Already claimed, skipping:', url);
       if (cfg.time) console.timeEnd('claim game');
-      continue;
+      return;
     }
     await page.goto(url); // , { waitUntil: 'domcontentloaded' });
     // when loading, the button text is empty -> need to wait for some text {'get', 'in library', 'requires base game'} -> just wait for e or i to not be too specific; :text-matches("\w+") somehow didn't work - https://github.com/vogler/free-games-claimer/issues/375
@@ -219,7 +219,7 @@ try {
       game.status = 'unavailable-in-region';
       notify_games.push({ title: game.title, url, status: 'unavailable-in-region' });
       if (cfg.time) console.timeEnd('claim game');
-      continue;
+      return;
     }
     const purchaseBtn = page.locator(BUY_BUTTON_SELECTOR).first();
     const btnText = (await purchaseBtn.innerText()).toLowerCase(); // barrier to block until page is loaded
@@ -283,11 +283,11 @@ try {
         console.log('  DRYRUN=1 -> Skip order!');
         notify_game.status = 'skipped';
         if (cfg.time) console.timeEnd('claim game');
-        continue;
+        return;
       }
       if (cfg.interactive && !await confirm()) {
         if (cfg.time) console.timeEnd('claim game');
-        continue;
+        return;
       }
       console.log('  Click', btnText);
       await purchaseBtn.click({ delay: 11 }); // got stuck here without delay (or mouse move), see #75, 1ms was also enough
@@ -327,7 +327,7 @@ try {
         const p = screenshot(`${game_id}.png`);
         if (!existsSync(p)) await page.screenshot({ path: p, fullPage: false });
         if (cfg.time) console.timeEnd('claim game');
-        continue;
+        return;
       }
 
       const iframe = page.frameLocator(CHECKOUT_IFRAME_SELECTOR);
@@ -336,7 +336,7 @@ try {
         console.error('  This product is unavailable in your region!');
         game.status = notify_game.status = 'unavailable-in-region';
         if (cfg.time) console.timeEnd('claim game');
-        continue;
+        return;
       }
 
       iframe.locator('.payment-pin-code').waitFor().then(async () => {
@@ -398,6 +398,25 @@ try {
       if (!existsSync(p)) await page.screenshot({ path: p, fullPage: false }); // fullPage is quite long...
     }
     if (cfg.time) console.timeEnd('claim game');
+  };
+
+  for (const url of urls) { // claimGame may append to urls (base game for add-ons)
+    const notified = notify_games.length;
+    try {
+      await claimGame(url);
+    } catch (error) { // e.g. timeout because of a captcha -> still try the remaining games
+      if (process.exitCode == 130 || page.isClosed()) throw error; // SIGINT or browser is gone
+      process.exitCode ||= 1;
+      console.error('  Failed to claim:', url);
+      console.error(error);
+      const game_id = url.split('/').pop();
+      if (notify_games.length == notified) notify_games.push({ title: game_id, url, status: 'failed' }); // failed before title was known
+      const game = db.data[user][game_id];
+      if (game) game.status ??= 'failed';
+      const p = screenshot('failed', `${game_id}_${filenamify(datetime())}.png`);
+      await page.screenshot({ path: p, fullPage: true }).catch(e => console.error('  Failed to take screenshot:', e.message));
+      if (cfg.time) console.timeEnd('claim game');
+    }
   }
 } catch (error) {
   process.exitCode ||= 1;
